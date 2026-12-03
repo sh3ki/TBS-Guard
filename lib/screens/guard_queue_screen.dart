@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../providers/auth_provider.dart';
 import '../services/api_service.dart';
+import 'scan_arrival_qr_screen.dart';
 import 'scan_truck_plate_screen.dart';
 
 class GuardQueueScreen extends StatefulWidget {
@@ -94,7 +95,7 @@ class _GuardQueueScreenState extends State<GuardQueueScreen>
         await showDialog<void>(
           context: context,
           builder: (dialogContext) => AlertDialog(
-            backgroundColor: const Color(0xFFDC2626),
+            backgroundColor: Colors.orange.shade700,
             icon: const Icon(Icons.block, color: Colors.white, size: 52),
             title: const Text('Serving Capacity Full',
                 style: TextStyle(
@@ -119,6 +120,20 @@ class _GuardQueueScreenState extends State<GuardQueueScreen>
     if (!mounted) return;
     Navigator.of(context)
         .push(MaterialPageRoute(builder: (_) => const ScanTruckPlateScreen()));
+  }
+
+  Future<void> _openQrScanScreen() async {
+    final updated = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const ScanArrivalQrScreen()),
+    );
+    if (updated == true && mounted) {
+      await _loadQueue();
+      if (mounted) {
+        await Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const ScanTruckPlateScreen()),
+        );
+      }
+    }
   }
 
   List<Map<String, dynamic>> _entries(dynamic value) => value is List
@@ -264,6 +279,13 @@ class _GuardQueueScreenState extends State<GuardQueueScreen>
       .expand((entries) => entries)
       .any((entry) {
         final status = (entry['status'] ?? '').toString();
+        return status == 'arrived';
+      });
+
+  bool get _hasQrEntry => _queue.values
+      .expand((entries) => entries)
+      .any((entry) {
+        final status = (entry['status'] ?? '').toString();
         return status == 'calling' || status == 'floating';
       });
 
@@ -358,8 +380,7 @@ class _GuardQueueScreenState extends State<GuardQueueScreen>
 
       final details = Map<String, dynamic>.from(response.data['data'] as Map);
       final status = (entry['status'] ?? 'waiting').toString();
-      final isFirstCalling = status == 'calling' && _isFirstCallingEntry(entry);
-      final isScanEligible = isFirstCalling || status == 'floating';
+      final isScanEligible = status == 'calling' || status == 'floating' || status == 'arrived';
       await showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(
@@ -393,12 +414,16 @@ class _GuardQueueScreenState extends State<GuardQueueScreen>
               ElevatedButton.icon(
                 onPressed: () async {
                   Navigator.of(dialogContext).pop();
-                  await _openScanScreen();
+                  await (status == 'arrived' ? _openScanScreen() : _openQrScanScreen());
                 },
-                icon: const Icon(Icons.qr_code_scanner, color: Colors.white, size: 18),
-                label: const Text('SCAN', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                icon: status == 'arrived'
+                    ? const Icon(Icons.document_scanner_outlined, color: Colors.white, size: 18)
+                    : const Icon(Icons.qr_code_scanner, color: Colors.white, size: 18),
+                label: Text(status == 'arrived' ? 'SCAN PLATE' : 'SCAN QR', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF4CAF50),
+                  backgroundColor: status == 'arrived'
+                      ? const Color(0xFF4CAF50)
+                      : const Color(0xFF9333EA),
                   foregroundColor: Colors.white,
                   elevation: 0,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
@@ -440,13 +465,32 @@ class _GuardQueueScreenState extends State<GuardQueueScreen>
                 fontWeight: FontWeight.w700)),
         actions: [
           Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: Center(
+              child: ElevatedButton.icon(
+                onPressed: _hasQrEntry ? _openQrScanScreen : null,
+                icon: const Icon(Icons.qr_code_scanner, color: Colors.white, size: 18),
+                label: const Text('QR', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _hasQrEntry ? const Color(0xFF9333EA) : const Color(0xFF9CA3AF),
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+                ),
+              ),
+            ),
+          ),
+          Padding(
             padding: const EdgeInsets.only(right: 10),
             child: Center(
               child: ElevatedButton.icon(
                 onPressed: _hasCallingEntry ? _openScanScreen : null,
-                icon: const Icon(Icons.qr_code_scanner,
+                icon: const Icon(Icons.document_scanner_outlined,
                     color: Colors.white, size: 18),
-                label: const Text('SCAN',
+                label: const Text('PLATE',
                     style: TextStyle(
                         color: Colors.white,
                         fontSize: 12,
@@ -620,11 +664,12 @@ class _GuardQueueScreenState extends State<GuardQueueScreen>
                       final servingColors = serving ? _servingColors(entry) : null;
                       final status = (entry['status'] ?? 'waiting').toString();
                       final activeStatus = status == 'calling' || status == 'floating';
+                      final isArrived = status == 'arrived';
                       final isStandby = status == 'standby';
                       final isFloating = status == 'floating';
                       final isFirstCalling = status == 'calling' && _isFirstCallingEntry(entry);
-                      final isScanEligible = isFirstCalling || isFloating;
-                      final pulseController = status == 'calling'
+                      final isScanEligible = status == 'calling' || isFloating || isArrived;
+                      final pulseController = status == 'calling' || isArrived
                           ? _callingPulseController
                           : status == 'floating' || status == 'standby'
                               ? _floatingPulseController
@@ -637,24 +682,28 @@ class _GuardQueueScreenState extends State<GuardQueueScreen>
                           decoration: BoxDecoration(
                               color: serving
                                   ? servingColors!.card
+                                      : isArrived
+                                          ? const Color(0xFFFAF5FF)
                                       : isStandby
                                           ? const Color(0xFFFEFCE8)
                                       : isFloating
                                       ? const Color(0xFFFFF7ED)
                                       : isFirstCalling
-                                          ? const Color(0xFFECFDF5)
+                                          ? const Color(0xFFEFF6FF)
                                       : activeStatus
                                           ? const Color(0xFFEFF6FF)
                                           : const Color(0xFFF8F9FA),
                               border: Border.all(
                                   color: serving
                                       ? servingColors!.border
+                                      : isArrived
+                                          ? const Color(0xFFD8B4FE)
                                       : isStandby
                                           ? const Color(0xFFFACC15)
                                       : isFloating
                                           ? const Color(0xFFFDBA74)
                                           : isFirstCalling
-                                              ? const Color(0xFF6EE7B7)
+                                              ? const Color(0xFFBFDBFE)
                                           : activeStatus
                                               ? const Color(0xFFBFDBFE)
                                               : const Color(0xFFDFE3E8)),
@@ -667,12 +716,14 @@ class _GuardQueueScreenState extends State<GuardQueueScreen>
                                 decoration: BoxDecoration(
                                     color: serving
                                         ? servingColors!.accentBackground
+                                    : isArrived
+                                                ? const Color(0xFF8B5CF6)
                                             : isStandby
                                                 ? const Color(0xFFFACC15)
                                             : isFloating
                                             ? const Color(0xFFF97316)
                                             : isFirstCalling
-                                                ? const Color(0xFF10B981)
+                                                ? const Color(0xFF3E9AF4)
                                             : activeStatus
                                                 ? const Color(0xFF3E9AF4)
                                                 : const Color(0xFFE5E8EC),
@@ -680,6 +731,8 @@ class _GuardQueueScreenState extends State<GuardQueueScreen>
                                 child: serving
                                     ? Icon(Icons.local_shipping,
                                         color: servingColors!.accentText, size: 19)
+                                    : status == 'arrived'
+                                        ? const Icon(Icons.document_scanner_outlined, color: Colors.white, size: 20)
                                     : status == 'standby'
                                         ? const Icon(Icons.pause, color: Colors.white, size: 20)
                                     : status == 'calling'
@@ -716,16 +769,20 @@ class _GuardQueueScreenState extends State<GuardQueueScreen>
                                           children: [
                                             Flexible(
                                               child: Text(
-                                                isStandby
+                                                isArrived
+                                                    ? 'Arrived'
+                                                    : isStandby
                                                     ? 'Stand By - ${_activeRuntime(entry)}'
                                                     : activeStatus
                                                         ? '${status == 'calling' ? 'Calling' : 'Floating'} - ${_activeRuntime(entry)}'
                                                         : 'Waiting',
                                                 style: TextStyle(
-                                                  color: isStandby
+                                                  color: isArrived
+                                                      ? const Color(0xFF7E22CE)
+                                                      : isStandby
                                                       ? _activeRuntimeColor(entry)
                                                       : isFirstCalling
-                                                          ? const Color(0xFF047857)
+                                                          ? const Color(0xFF1D4ED8)
                                                           : activeStatus
                                                               ? _activeRuntimeColor(entry)
                                                               : const Color(0xFF68737B),
@@ -758,10 +815,14 @@ class _GuardQueueScreenState extends State<GuardQueueScreen>
                                     if (isScanEligible)
                                       ElevatedButton.icon(
                                         onPressed: () => _showEntryDetails(entry),
-                                        icon: const Icon(Icons.qr_code_scanner, color: Colors.white, size: 17),
-                                        label: const Text('SCAN', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w900)),
+                                        icon: isArrived
+                                            ? const Icon(Icons.document_scanner_outlined, color: Colors.white, size: 17)
+                                            : const Icon(Icons.qr_code_scanner, color: Colors.white, size: 17),
+                                        label: Text(isArrived ? 'PLATE' : 'QR', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w900)),
                                         style: ElevatedButton.styleFrom(
-                                          backgroundColor: _hasCallingEntry ? const Color(0xFF4CAF50) : const Color(0xFF9CA3AF),
+                                          backgroundColor: isArrived
+                                              ? const Color(0xFF4CAF50)
+                                              : const Color(0xFF9333EA),
                                           foregroundColor: Colors.white,
                                           elevation: 0,
                                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -774,12 +835,14 @@ class _GuardQueueScreenState extends State<GuardQueueScreen>
                                     Text(
                                       _sizeType(entry),
                                       style: TextStyle(
-                                          color: isStandby
+                                          color: isArrived
+                                              ? const Color(0xFF7E22CE)
+                                              : isStandby
                                               ? const Color(0xFFA16207)
                                               : isFloating
                                                   ? const Color(0xFFC2410C)
                                                   : isFirstCalling
-                                                      ? const Color(0xFF047857)
+                                                      ? const Color(0xFF1D4ED8)
                                                   : activeStatus
                                                       ? const Color(0xFF1D4ED8)
                                                       : const Color(0xFF536170),
@@ -790,12 +853,14 @@ class _GuardQueueScreenState extends State<GuardQueueScreen>
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                       decoration: BoxDecoration(
-                                        color: isStandby
+                                        color: isArrived
+                                            ? const Color(0xFFF3E8FF)
+                                            : isStandby
                                             ? const Color(0xFFFEF9C3)
                                             : isFloating
                                                 ? const Color(0xFFFFEDD5)
                                                 : isFirstCalling
-                                                    ? const Color(0xFFD1FAE5)
+                                            ? const Color(0xFFDBEAFE)
                                                     : activeStatus
                                                         ? const Color(0xFFDBEAFE)
                                                         : const Color(0xFFE5E8EC),
@@ -804,12 +869,14 @@ class _GuardQueueScreenState extends State<GuardQueueScreen>
                                       child: Text(
                                         (entry['direction'] ?? direction ?? '').toString(),
                                         style: TextStyle(
-                                            color: isStandby
+                                            color: isArrived
+                                                ? const Color(0xFF7E22CE)
+                                                : isStandby
                                                 ? const Color(0xFFA16207)
                                                 : isFloating
                                                     ? const Color(0xFFC2410C)
                                                     : isFirstCalling
-                                                        ? const Color(0xFF047857)
+                                                        ? const Color(0xFF1D4ED8)
                                                         : activeStatus
                                                             ? const Color(0xFF1D4ED8)
                                                             : const Color(0xFF536170),
