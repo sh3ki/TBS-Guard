@@ -34,7 +34,6 @@ class _ScanTruckPlateScreenState extends State<ScanTruckPlateScreen> {
   XFile? _captured;
   StreamSubscription<AccelerometerEvent>? _accelerometerSubscription;
   int? _tiltRotationAngle;
-  String _scanAction = 'return';
 
   @override
   void initState() {
@@ -118,28 +117,6 @@ class _ScanTruckPlateScreenState extends State<ScanTruckPlateScreen> {
     );
   }
 
-  Widget _actionTab(String label, String value, Color color) {
-    final selected = _scanAction == value;
-    return GestureDetector(
-      onTap: () => setState(() => _scanAction = value),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected ? color : Colors.transparent,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: selected ? Colors.white : color,
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ),
-    );
-  }
-
   Future<void> _capture() async {
     final controller = _controller;
     if (controller == null || !controller.value.isInitialized || _capturing) return;
@@ -217,7 +194,7 @@ class _ScanTruckPlateScreenState extends State<ScanTruckPlateScreen> {
                   aspectRatio: _plateGuideAspectRatio,
           child: Stack(fit: StackFit.expand, children: [
                     Image.file(File(image.path), fit: BoxFit.cover),
-            IgnorePointer(child: CustomPaint(painter: CapturePreviewGuidePainter(landscapeTilt: landscapeTilt, withdrawMode: _scanAction == 'withdraw'))),
+            IgnorePointer(child: CustomPaint(painter: CapturePreviewGuidePainter(landscapeTilt: landscapeTilt))),
                   ]),
                 ),
               ),
@@ -256,7 +233,6 @@ class _ScanTruckPlateScreenState extends State<ScanTruckPlateScreen> {
         file: file,
         token: context.read<AuthProvider>().user?.token,
         fields: {
-          'action': _scanAction,
           'user_id': '${context.read<AuthProvider>().user?.id ?? 0}',
         },
       );
@@ -269,6 +245,10 @@ class _ScanTruckPlateScreenState extends State<ScanTruckPlateScreen> {
         await _showMessage('Not Next in Line', ApiService.extractMessage(response.data), backgroundColor: Colors.orange.shade700);
         return;
       }
+      if (response.data['serving_capacity_full'] == true) {
+        await _showMessage('Serving Capacity Full', 'Serving capacity is full.', backgroundColor: Colors.orange.shade700);
+        return;
+      }
       if (!response.isSuccessCode || response.data['success'] != true) {
         await _showMessage('Scan failed', ApiService.extractMessage(response.data));
         return;
@@ -276,14 +256,14 @@ class _ScanTruckPlateScreenState extends State<ScanTruckPlateScreen> {
       if (response.data['queue_updated'] == true) {
         await _showMessage(
           'Truck is Now Serving!',
-          'Plate ${response.data['plate_no'] ?? ''} was moved to Serving.',
+          'Plate ${response.data['plate_no'] ?? ''} moved ${response.data['served_count'] ?? 1} Arrived record(s) to Serving.',
           success: true,
         );
       } else {
         await _showMessage('This Truck is not in Queue', 'Detected plate: ${response.data['plate_no'] ?? ''}');
       }
     } catch (_) {
-      if (mounted) await _showMessage('Scan failed', 'Please try again with a clearer image.');
+      if (mounted) await _showMessage('Scan failed', 'Scan failed. Please contact System Administrator');
     } finally {
       if (mounted) setState(() { _capturing = false; _captured = null; });
     }
@@ -345,23 +325,7 @@ class _ScanTruckPlateScreenState extends State<ScanTruckPlateScreen> {
             child: CameraPreview(controller),
           ),
         ))),
-        Positioned(top: 0, left: 0, right: 0, bottom: 168, child: IgnorePointer(child: CustomPaint(painter: PlateGuidePainter(landscapeTilt: _tiltRotationAngle == 90 || _tiltRotationAngle == -90, withdrawMode: _scanAction == 'withdraw')))),
-        Positioned(
-          top: 12,
-          left: 12,
-          child: Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: Colors.black.withOpacity(.65),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.white24),
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              _actionTab('RETURN', 'return', Colors.green),
-              _actionTab('WITHDRAW', 'withdraw', Colors.red),
-            ]),
-          ),
-        ),
+        Positioned(top: 0, left: 0, right: 0, bottom: 168, child: IgnorePointer(child: CustomPaint(painter: PlateGuidePainter(landscapeTilt: _tiltRotationAngle == 90 || _tiltRotationAngle == -90)))),
         Positioned(top: 12, right: 12, child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(color: Colors.black.withOpacity(.65), borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white24)),
@@ -385,10 +349,9 @@ class _ScanTruckPlateScreenState extends State<ScanTruckPlateScreen> {
 }
 
 class PlateGuidePainter extends CustomPainter {
-  const PlateGuidePainter({required this.landscapeTilt, required this.withdrawMode});
+  const PlateGuidePainter({required this.landscapeTilt});
 
   final bool landscapeTilt;
-  final bool withdrawMode;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -409,7 +372,7 @@ class PlateGuidePainter extends CustomPainter {
     canvas.drawRect(Rect.fromLTRB(0, rect.top, rect.left, rect.bottom), dim);
     canvas.drawRect(Rect.fromLTRB(rect.right, rect.top, size.width, rect.bottom), dim);
     final corner = Paint()
-      ..color = withdrawMode ? Colors.redAccent : Colors.greenAccent
+      ..color = Colors.greenAccent
       ..strokeWidth = 4
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
@@ -427,14 +390,13 @@ class PlateGuidePainter extends CustomPainter {
     }
   }
   @override
-  bool shouldRepaint(covariant PlateGuidePainter oldDelegate) => oldDelegate.landscapeTilt != landscapeTilt || oldDelegate.withdrawMode != withdrawMode;
+  bool shouldRepaint(covariant PlateGuidePainter oldDelegate) => oldDelegate.landscapeTilt != landscapeTilt;
 }
 
 class CapturePreviewGuidePainter extends CustomPainter {
-  const CapturePreviewGuidePainter({required this.landscapeTilt, required this.withdrawMode});
+  const CapturePreviewGuidePainter({required this.landscapeTilt});
 
   final bool landscapeTilt;
-  final bool withdrawMode;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -451,7 +413,7 @@ class CapturePreviewGuidePainter extends CustomPainter {
     canvas.drawRect(Rect.fromLTRB(rect.right, rect.top, size.width, rect.bottom), dim);
 
     final corner = Paint()
-      ..color = withdrawMode ? Colors.redAccent : Colors.greenAccent
+      ..color = Colors.greenAccent
       ..strokeWidth = 4
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
@@ -468,5 +430,5 @@ class CapturePreviewGuidePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CapturePreviewGuidePainter oldDelegate) => oldDelegate.landscapeTilt != landscapeTilt || oldDelegate.withdrawMode != withdrawMode;
+  bool shouldRepaint(covariant CapturePreviewGuidePainter oldDelegate) => oldDelegate.landscapeTilt != landscapeTilt;
 }
