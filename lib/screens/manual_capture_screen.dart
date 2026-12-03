@@ -202,9 +202,10 @@ class _ManualCaptureScreenState extends State<ManualCaptureScreen> {
       onWillPop: () async => false,
       child: Scaffold(
         backgroundColor: Colors.black,
-        appBar: AppBar(automaticallyImplyLeading: false, backgroundColor: Colors.black, elevation: 0, title: Text('PICTURE PLATE ${widget.plateNo}', style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600)), actions: [Padding(padding: const EdgeInsets.all(10), child: GestureDetector(onTap: _cycleFlash, child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), decoration: BoxDecoration(color: Colors.grey.shade800, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white24)), child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(_flashMode == FlashMode.off ? Icons.flash_off : _flashMode == FlashMode.torch ? Icons.flash_on : Icons.flash_auto, color: Colors.white, size: 18), const SizedBox(width: 6), Text(_flashMode == FlashMode.off ? 'Flash Off' : _flashMode == FlashMode.torch ? 'Flash On' : 'Auto', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12))]))))]),
+        appBar: AppBar(automaticallyImplyLeading: false, backgroundColor: Colors.black, elevation: 0, title: Text(widget.plateNo, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600)), actions: [Padding(padding: const EdgeInsets.all(10), child: GestureDetector(onTap: _cycleFlash, child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), decoration: BoxDecoration(color: Colors.grey.shade800, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white24)), child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(_flashMode == FlashMode.off ? Icons.flash_off : _flashMode == FlashMode.torch ? Icons.flash_on : Icons.flash_auto, color: Colors.white, size: 18), const SizedBox(width: 6), Text(_flashMode == FlashMode.off ? 'Flash Off' : _flashMode == FlashMode.torch ? 'Flash On' : 'Auto', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12))]))))]),
         body: _initializing ? const Center(child: CircularProgressIndicator(color: Colors.white)) : _error != null ? Center(child: Text(_error!, style: const TextStyle(color: Colors.white))) : Stack(fit: StackFit.expand, children: [
           if (controller != null) Positioned(top: 0, left: 0, right: 0, bottom: 168, child: ClipRect(child: FittedBox(fit: BoxFit.cover, child: SizedBox(width: controller.value.previewSize?.height ?? 1, height: controller.value.previewSize?.width ?? 1, child: CameraPreview(controller))))),
+          Positioned(top: 0, left: 0, right: 0, bottom: 168, child: IgnorePointer(child: CustomPaint(painter: ManualCaptureGuidePainter(landscapeTilt: _tiltRotationAngle == 90 || _tiltRotationAngle == -90)))),
           Positioned(top: 12, right: 12, child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8), decoration: BoxDecoration(color: Colors.black.withOpacity(.65), borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white24)), child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(_tiltRotationAngle == 90 ? Icons.rotate_left : _tiltRotationAngle == -90 ? Icons.rotate_right : Icons.screen_rotation_alt, color: Colors.white, size: 18), const SizedBox(width: 6), Text(_tiltRotationAngle == 90 ? 'Rotate: LEFT' : _tiltRotationAngle == -90 ? 'Rotate: RIGHT' : 'Rotate: DEFAULT', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600))]))),
           Positioned(bottom: 100, left: 0, right: 0, child: Center(child: Row(mainAxisSize: MainAxisSize.min, children: [_zoomPreset(1), _zoomPreset(2), _zoomPreset(5), _zoomPreset(10)]))),
           Positioned(bottom: 18, left: 0, right: 0, child: Center(child: GestureDetector(onTap: _capturing ? null : _capture, child: Container(width: 86, height: 86, decoration: BoxDecoration(shape: BoxShape.circle, color: _capturing ? Colors.grey : Colors.red.shade400, border: Border.all(color: Colors.white, width: 4)), child: _capturing ? const Center(child: SizedBox(width: 36, height: 36, child: CircularProgressIndicator(strokeWidth: 3, valueColor: AlwaysStoppedAnimation<Color>(Colors.white)))) : const Icon(Icons.camera_alt, color: Colors.white, size: 40))))),
@@ -212,4 +213,45 @@ class _ManualCaptureScreenState extends State<ManualCaptureScreen> {
       ),
     );
   }
+}
+
+class ManualCaptureGuidePainter extends CustomPainter {
+  const ManualCaptureGuidePainter({required this.landscapeTilt});
+
+  final bool landscapeTilt;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final logicalPortrait = size.height > size.width;
+    final verticalLogicalGuide = logicalPortrait && landscapeTilt;
+    const aspectRatio = 2.7 / 1.5;
+    final width = verticalLogicalGuide ? size.width * .65 : size.width * .8;
+    final height = verticalLogicalGuide ? width * aspectRatio : width / aspectRatio;
+    final rect = Rect.fromCenter(center: size.center(Offset.zero), width: width, height: height);
+
+    final dim = Paint()..color = Colors.black.withOpacity(.60);
+    canvas.drawRect(Rect.fromLTRB(0, 0, size.width, rect.top), dim);
+    canvas.drawRect(Rect.fromLTRB(0, rect.bottom, size.width, size.height), dim);
+    canvas.drawRect(Rect.fromLTRB(0, rect.top, rect.left, rect.bottom), dim);
+    canvas.drawRect(Rect.fromLTRB(rect.right, rect.top, size.width, rect.bottom), dim);
+
+    final corner = Paint()
+      ..color = Colors.redAccent
+      ..strokeWidth = 4
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    final length = landscapeTilt ? 42.0 : 34.0;
+    for (final points in [
+      [rect.topLeft, rect.topLeft + Offset(length, 0), rect.topLeft + Offset(0, length)],
+      [rect.topRight, rect.topRight + Offset(-length, 0), rect.topRight + Offset(0, length)],
+      [rect.bottomLeft, rect.bottomLeft + Offset(length, 0), rect.bottomLeft + Offset(0, -length)],
+      [rect.bottomRight, rect.bottomRight + Offset(-length, 0), rect.bottomRight + Offset(0, -length)],
+    ]) {
+      canvas.drawLine(points[0], points[1], corner);
+      canvas.drawLine(points[0], points[2], corner);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant ManualCaptureGuidePainter oldDelegate) => oldDelegate.landscapeTilt != landscapeTilt;
 }
