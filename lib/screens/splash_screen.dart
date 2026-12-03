@@ -174,7 +174,7 @@ class _SplashScreenState extends State<SplashScreen> {
               const Text(
                 'TBS CONTAINER YARD',
                 style: TextStyle(
-                  fontSize: 36,
+                  fontSize: 28,
                   fontWeight: FontWeight.w700,
                   color: Colors.white,
                 ),
@@ -184,7 +184,7 @@ class _SplashScreenState extends State<SplashScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   const Text(
-                    'MANAGEMENT SYSTEM',
+                    'GATE MANAGEMENT SYSTEM',
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w400,
