@@ -5,6 +5,7 @@ import 'package:permission_handler/permission_handler.dart';
 import '../providers/auth_provider.dart';
 import '../services/app_update_service.dart';
 import '../services/api_service.dart';
+import 'scan_arrival_qr_screen.dart';
 import 'scan_truck_plate_screen.dart';
 import 'guard_queue_screen.dart';
 import 'login_screen.dart';
@@ -21,6 +22,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   late final Future<String> _installedVersionFuture;
   bool _needsPermissions = false;
   bool _hasCallingEntry = false;
+  bool _hasQrEntry = false;
   Map<Permission, PermissionStatus> _statuses = {};
 
   @override
@@ -76,13 +78,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final data = Map<String, dynamic>.from(response.data['data'] as Map);
       final waitingIn = (data['waiting_in'] as List? ?? const []).whereType<Map>();
       final waitingOut = (data['waiting_out'] as List? ?? const []).whereType<Map>();
-      final hasCalling = [...waitingIn, ...waitingOut].any((entry) {
+      final hasArrived = [...waitingIn, ...waitingOut].any((entry) {
+        final status = entry['status']?.toString();
+        return status == 'arrived';
+      });
+      final hasQr = [...waitingIn, ...waitingOut].any((entry) {
         final status = entry['status']?.toString();
         return status == 'calling' || status == 'floating';
       });
-      setState(() => _hasCallingEntry = hasCalling);
+      setState(() {
+        _hasCallingEntry = hasArrived;
+        _hasQrEntry = hasQr;
+      });
     } catch (_) {
-      if (mounted) setState(() => _hasCallingEntry = false);
+      if (mounted) setState(() {
+        _hasCallingEntry = false;
+        _hasQrEntry = false;
+      });
     }
   }
 
@@ -118,7 +130,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         await showDialog<void>(
           context: context,
           builder: (dialogContext) => AlertDialog(
-            backgroundColor: const Color(0xFFDC2626),
+            backgroundColor: Colors.orange.shade700,
             icon: const Icon(Icons.block, color: Colors.white, size: 52),
             title: const Text('Serving Capacity Full',
                 style: TextStyle(
@@ -143,6 +155,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (!mounted) return;
     Navigator.of(context)
         .push(MaterialPageRoute(builder: (_) => const ScanTruckPlateScreen()));
+  }
+
+  Future<void> _openQrScanScreen() async {
+    final updated = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const ScanArrivalQrScreen()),
+    );
+    if (updated == true && mounted) {
+      await _loadScanAvailability();
+      if (mounted) {
+        await Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const ScanTruckPlateScreen()),
+        );
+      }
+    }
   }
 
   @override
@@ -290,6 +316,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       MaterialPageRoute(
                           builder: (_) => const GuardQueueScreen()),
                     ),
+                  ),
+                  const SizedBox(height: 16),
+                  _buildMenuButton(
+                    context: context,
+                    icon: Icons.qr_code_scanner,
+                    label: 'SCAN QR',
+                    subtitle: 'Scan an arrival QR code',
+                    color: _hasQrEntry ? const Color(0xFF9333EA) : const Color(0xFF9CA3AF),
+                    onPressed: _hasQrEntry ? _openQrScanScreen : null,
                   ),
                   const SizedBox(height: 16),
                   _buildMenuButton(
