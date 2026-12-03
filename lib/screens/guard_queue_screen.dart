@@ -118,8 +118,10 @@ class _GuardQueueScreenState extends State<GuardQueueScreen>
       // Keep the scan action usable if the capacity check is unavailable.
     }
     if (!mounted) return;
-    Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => const ScanTruckPlateScreen()));
+    final served = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const ScanTruckPlateScreen()),
+    );
+    if (served == true && mounted) await _loadQueue();
   }
 
   Future<void> _openQrScanScreen() async {
@@ -129,9 +131,10 @@ class _GuardQueueScreenState extends State<GuardQueueScreen>
     if (updated == true && mounted) {
       await _loadQueue();
       if (mounted) {
-        await Navigator.of(context).push(
+        final served = await Navigator.of(context).push<bool>(
           MaterialPageRoute(builder: (_) => const ScanTruckPlateScreen()),
         );
+        if (served == true && mounted) await _loadQueue();
       }
     }
   }
