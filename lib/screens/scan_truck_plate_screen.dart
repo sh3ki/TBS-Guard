@@ -259,6 +259,7 @@ class _ScanTruckPlateScreenState extends State<ScanTruckPlateScreen> {
           'Plate ${response.data['plate_no'] ?? ''} moved ${response.data['served_count'] ?? 1} Arrived record(s) to Serving.',
           success: true,
         );
+        if (mounted) Navigator.of(context).pop(true);
       } else {
         await _showMessage('This Truck is not in Queue', 'Detected plate: ${response.data['plate_no'] ?? ''}');
       }
